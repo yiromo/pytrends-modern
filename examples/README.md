@@ -6,6 +6,7 @@ This directory contains usage examples for pytrends-modern.
 
 - **basic_usage.py** - Basic examples covering common use cases
 - **advanced_usage.py** - Advanced examples with custom features
+- **example_browser_mode.py**, **example_auto_signin.py**, **example_trending_analysis.py**, **example_docker_usage.py**, **test_async_integration.py**, **test_timeframes.py**, **test_youtube.py** - Camoufox browser mode examples
 
 ## Running Examples
 
@@ -15,8 +16,13 @@ Make sure you have pytrends-modern installed:
 pip install pytrends-modern
 
 # Or with all optional dependencies
-pip install pytrends-modern[all]
+pip install "pytrends-modern[all]"
+python -m camoufox fetch
 ```
+
+The CLI needs the `cli` extra, parquet export needs the `export` extra, and browser examples need the `browser` extra plus `python -m camoufox fetch`.
+
+Browser examples other than `example_docker_usage.py` need a saved Google profile or `google_sign_in=True`. `example_docker_usage.py` runs anonymously. To run it in a container, build from the repository root with `docker build -f Dockerfile.example -t pytrends-modern-example .` and start it with `docker run --rm pytrends-modern-example`.
 
 Then run any example:
 
@@ -47,7 +53,7 @@ print(df.head())
 ```
 
 ### 3. RSS Feed (Fast!)
-Get real-time trending searches in 0.2 seconds:
+The RSS feed provides current searches without a browser.
 ```python
 from pytrends_modern import TrendsRSS
 
@@ -156,7 +162,7 @@ pytrends-modern rss -g GB -o trends.json --format json
        print(f"Error: {e}")
    ```
 
-3. **RSS for Speed**: Use RSS feed for real-time monitoring (0.2s vs 10s)
+3. **RSS for Speed**: Use RSS feed for fast real-time monitoring
 
 4. **Data Validation**: Check if DataFrame is empty before processing
    ```python

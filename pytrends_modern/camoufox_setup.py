@@ -877,16 +877,14 @@ def print_profile_status(profile_dir: Optional[str] = None):
     
     if is_profile_configured(profile_dir):
         print("✅ Status: Configured")
-        print("\n💡 Profile is ready to use with browser mode")
-        print("\n📦 To use in Docker/other machines:")
-        print("   1. Export: from pytrends_modern.camoufox_setup import export_profile")
-        print("              export_profile(dest_path='profile.tar.gz')")
-        print("   2. Copy profile.tar.gz to target machine/container")
-        print("   3. Import: from pytrends_modern.camoufox_setup import import_profile")
-        print("              import_profile('profile.tar.gz')")
+        print("\n💡 Persistent session profile is ready to use with browser mode")
+        print("\n🔒 An exported profile contains your Google session cookies.")
+        print("   Keep it private and never commit or share it.")
     else:
         print("❌ Status: Not configured")
-        print("\n⚠️  You need to run setup before using browser mode:")
+        print("\n💡 Anonymous usage needs no setup:")
+        print("   BrowserConfig(persistent_context=False)")
+        print("\n⚠️  To use a persistent logged-in session, run setup first:")
         print("   from pytrends_modern.camoufox_setup import setup_profile")
         print("   setup_profile()")
         print("\n   Or use the CLI:")

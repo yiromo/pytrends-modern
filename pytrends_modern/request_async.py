@@ -29,7 +29,7 @@ class AsyncTrendReq:
         >>> from pytrends_modern import AsyncTrendReq, BrowserConfig
         >>> 
         >>> async def main():
-        ...     config = BrowserConfig(headless=True)
+        ...     config = BrowserConfig(headless=True, persistent_context=False)
         ...     async with AsyncTrendReq(browser_config=config) as pytrends:
         ...         pytrends.kw_list = ['Python']
         ...         df = await pytrends.interest_over_time()

@@ -2,7 +2,7 @@
 pytrends-modern: Modern Google Trends API
 """
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 __author__ = "pytrends-modern contributors"
 __license__ = "MITNC-1.0"
 

@@ -13,18 +13,19 @@ class BrowserConfig:
     ⚠️ LIMITATIONS:
     - Only 1 keyword supported (no comparison)
     - Only WORLDWIDE geo supported (no geo filtering)
-    - Requires Google account login (first run)
-    
+    - Persistent profiles need a one-time Google login. A temporary browser
+      (persistent_context=False) needs no login.
+
     Args:
         headless: Run browser in headless mode (default: False)
                  - False: Show browser window (for local development)
-                 - True: Standard headless mode (for servers with display)
+                 - True: True headless mode, no display needed
                  - 'virtual': Use Xvfb virtual display (for Docker containers)
         proxy_server: Proxy server URL (e.g., 'http://proxy.com:8080')
         proxy_username: Proxy username (for authenticated proxies)
         proxy_password: Proxy password (for authenticated proxies)
         user_data_dir: Browser profile directory to persist login session.
-                      Default: ~/.config/camoufox-pytrends
+                      Default: ~/.config/camoufox-pytrends-profile
         humanize: Enable human-like cursor movement (default: True)
         os: Operating system for fingerprint ('windows', 'macos', 'linux')
         geoip: Auto-detect geolocation from proxy IP (default: True if proxy)
@@ -50,10 +51,9 @@ class BrowserConfig:
     
     Example:
         >>> from pytrends_modern import TrendReq, BrowserConfig
-        >>> # Simple usage (logs in once, saves session)
-        >>> config = BrowserConfig()
+        >>> config = BrowserConfig(headless=True, persistent_context=False)
         >>> pytrends = TrendReq(browser_config=config)
-        >>> pytrends.build_payload(['Python'])
+        >>> pytrends.kw_list = ['Python']
         >>> df = pytrends.interest_over_time()
         >>>
         >>> # With proxy

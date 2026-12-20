@@ -31,20 +31,8 @@ RUN apt-get update && apt-get install -y \
 # Install pytrends-modern with browser support
 RUN pip install --no-cache-dir pytrends-modern[browser]
 
-# Install Playwright Firefox (required by Camoufox)
-RUN playwright install firefox
+RUN python -m camoufox fetch
 
-# Copy the pre-configured Camoufox profile
-# You must export this first on your local machine:
-#   python -m pytrends_modern.camoufox_setup export camoufox-profile.tar.gz
-COPY camoufox-profile.tar.gz /tmp/
-RUN mkdir -p /root/.config && \
-    cd /root/.config && \
-    tar -xzf /tmp/camoufox-profile.tar.gz && \
-    rm /tmp/camoufox-profile.tar.gz
+COPY examples/example_docker_usage.py /app/
 
-# Copy your application code
-COPY your_app.py /app/
-
-# Run your application
-CMD ["python", "your_app.py"]
+CMD ["python", "example_docker_usage.py"]

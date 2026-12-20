@@ -10,7 +10,7 @@ Modern Google Trends API — HTTP API, RSS feeds, Camoufox browser automation, a
 - **Full Google Trends API** — interest over time, by region, related topics/queries, suggestions
 - **RSS Feed** — fast real-time trending data with images and news articles
 - **Camoufox Browser Mode** — use a temporary browser or a saved Google session
-- **Auto Google Sign-In** — automated login flow, zero manual interaction
+- **Auto Google Sign-In** — optional automated login with manual verification when Google requires it
 - **Async Support** — `AsyncTrendReq` with async Camoufox browser
 - **Trending Now** — download CSV files or read them into pandas with Camoufox
 - **CLI** — command-line interface with Rich table output
@@ -22,13 +22,14 @@ Modern Google Trends API — HTTP API, RSS feeds, Camoufox browser automation, a
 pip install pytrends-modern
 
 # Optional extras
-pip install pytrends-modern[browser]    # Camoufox browser mode
+pip install "pytrends-modern[browser]"  # Camoufox browser mode
 python -m camoufox fetch
-pip install pytrends-modern[cli]        # CLI with Rich output
-pip install pytrends-modern[all]        # browser + cli + export
+pip install "pytrends-modern[cli]"      # CLI with Rich output
+pip install "pytrends-modern[export]"
+pip install "pytrends-modern[all]"      # browser + cli + export
 ```
 
-On macOS with Python 3.8, install the browser extra for 0.3.0 with `pip install "pytrends-modern[browser]==0.3.0" "pyobjc-core<11" "lxml<6.2"`.
+From 0.3.1, Python 3.8 installs pin compatible `lxml` and macOS `pyobjc-core` versions automatically, so `pip install "pytrends-modern[browser]"` needs no manual pins.
 
 ## Quick Start
 
@@ -65,7 +66,18 @@ for trend in trends:
 
 ### Browser Mode (Camoufox)
 
-Set `persistent_context=False` for a temporary browser without a saved login. To reuse a Google session, set up a persistent profile once as shown below.
+For a temporary browser without a saved login, set `persistent_context=False`.
+
+```python
+from pytrends_modern import TrendReq, BrowserConfig
+
+config = BrowserConfig(headless=True, persistent_context=False)
+pytrends = TrendReq(browser_config=config)
+pytrends.kw_list = ['Python']
+df = pytrends.interest_over_time()
+```
+
+With the default `persistent_context=True`, browser mode raises `BrowserError` until a profile exists, unless `google_sign_in=True` is set. To reuse a Google session, set up a persistent profile once as shown below.
 
 ```python
 from pytrends_modern import TrendReq, BrowserConfig
@@ -119,7 +131,7 @@ Captured responses are cached per keyword / per parameter set: repeated calls wi
 
 ### Auto Google Sign-In
 
-Automate the entire login flow — no manual interaction needed. Password is read from `BrowserConfig(google_password=...)` or the `GOOGLE_ACC_PASSWORD` environment variable. Email is only needed when the profile has lost its remembered account and Google shows the email ("identifier") page instead of the account chooser — read from `BrowserConfig(google_email=...)` or `GOOGLE_ACC_EMAIL`.
+Attempt the Google login flow automatically. Google may still ask for extra verification such as a CAPTCHA or 2-step prompt, in which case sign-in raises an error. Password is read from `BrowserConfig(google_password=...)` or the `GOOGLE_ACC_PASSWORD` environment variable. Email is only needed when the profile has lost its remembered account and Google shows the email ("identifier") page instead of the account chooser — read from `BrowserConfig(google_email=...)` or `GOOGLE_ACC_EMAIL`.
 
 ```python
 from pytrends_modern import TrendReq, BrowserConfig
@@ -138,10 +150,10 @@ Or run from the command line:
 
 ```bash
 GOOGLE_ACC_PASSWORD="your_password" python -m pytrends_modern.camoufox_setup auto-signin
-GOOGLE_ACC_PASSWORD="..." GOOGLE_ACC_EMAIL="you@gmail.com" python -m pytrends_modern.camoufox_setup auto-signin --headless
+GOOGLE_ACC_PASSWORD="..." GOOGLE_ACC_EMAIL="user@example.com" python -m pytrends_modern.camoufox_setup auto-signin --headless
 ```
 
-Auto sign-in also works if your session expires mid-run — it will detect the "Sign in" button and re-authenticate automatically. In `--headless` mode the command fails fast instead of waiting for a manual login.
+If your session expires mid-run, auto sign-in detects the "Sign in" button and tries to re-authenticate. In `--headless` mode the command fails fast instead of waiting for a manual login.
 
 ### Camoufox CSV export
 
@@ -243,7 +255,7 @@ import asyncio
 from pytrends_modern import AsyncTrendReq, BrowserConfig
 
 async def main():
-    config = BrowserConfig(headless=True)
+    config = BrowserConfig(headless=True, persistent_context=False)
     async with AsyncTrendReq(browser_config=config) as pytrends:
         pytrends.kw_list = ['Python']
         df = await pytrends.interest_over_time()
@@ -283,10 +295,12 @@ python -m pytrends_modern.camoufox_setup              # interactive setup
 python -m pytrends_modern.camoufox_setup status        # check profile status
 python -m pytrends_modern.camoufox_setup test          # test saved profile
 python -m pytrends_modern.camoufox_setup clean         # clean cache/junk
-python -m pytrends_modern.camoufox_setup export [path] # export for Docker
+python -m pytrends_modern.camoufox_setup export [path]
 python -m pytrends_modern.camoufox_setup import_profile <path>  # import profile
-python -m pytrends_modern.camoufox_setup auto-signin [--email you@gmail.com] [--headless]  # auto sign-in with password
+python -m pytrends_modern.camoufox_setup auto-signin [--email user@example.com] [--headless]  # auto sign-in with password
 ```
+
+An exported profile contains your Google session. Keep it out of Docker images and version control.
 
 ## Proxy Support
 
@@ -323,7 +337,7 @@ pytrends = TrendReq(browser_config=config)
 ```bash
 pytest                                    # unit tests
 pytest --integration                      # include live API tests
-pytest --cov=pytrends_modern              # with coverage
+pytest --no-cov
 ```
 
 ## License

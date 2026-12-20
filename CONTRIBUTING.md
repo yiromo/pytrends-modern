@@ -41,6 +41,7 @@ Feature suggestions are welcome! Please open an issue with:
 3. **Install development dependencies**
    ```bash
    pip install -e ".[dev,all]"
+   python -m camoufox fetch
    ```
 
 4. **Create a feature branch**
@@ -57,14 +58,15 @@ Feature suggestions are welcome! Please open an issue with:
 6. **Run tests**
    ```bash
    pytest
-   pytest --cov=pytrends_modern  # With coverage
+   pytest --no-cov
+   pytest --integration
    ```
 
 7. **Run linting**
    ```bash
    black pytrends_modern/
    ruff check pytrends_modern/
-   mypy pytrends_modern/
+   mypy pytrends_modern/ --ignore-missing-imports
    ```
 
 8. **Commit your changes**
@@ -209,13 +211,13 @@ pytrends-modern/
 
 ## Release Process
 
-1. Update version in `pyproject.toml` and `__init__.py`
+1. Update version in `pyproject.toml` and `pytrends_modern/__init__.py`, and refresh `uv.lock`
 2. Update CHANGELOG.md
 3. Run full test suite
-4. Create git tag: `git tag v1.0.0`
-5. Push tag: `git push origin v1.0.0`
-6. Build package: `python -m build`
-7. Upload to PyPI: `python -m twine upload dist/*`
+4. Tag the release commit with `git tag vX.Y.Z`.
+5. Push the tag with `git push origin vX.Y.Z`.
+6. Build the package in a clean checkout with `python -m build`.
+7. Run `python -m twine check <wheel> <sdist>` and then `python -m twine upload <wheel> <sdist>`, passing the exact paths of this release's wheel and source archive.
 
 ## Questions?
 

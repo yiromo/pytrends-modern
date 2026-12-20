@@ -2,8 +2,10 @@
 """
 Example: Using pytrends-modern in Docker containers
 
-When running in Docker, use headless="virtual" to enable Xvfb virtual display.
-This prevents display errors in containerized environments.
+Runs anonymously with headless=True and persistent_context=False, so it needs
+no display server, Google login or saved profile.
+
+See examples/README.md for the container build and run commands.
 """
 
 import asyncio
@@ -15,19 +17,15 @@ async def main():
     
     # Configure for Docker environment
     config = BrowserConfig(
-        headless="virtual",  # Use Xvfb virtual display for Docker
+        headless=True,
+        persistent_context=False,
         humanize=True,
         os='linux',
         geoip=True
     )
-    
-    # For local development, use:
-    # config = BrowserConfig(headless=False)  # Show browser window
-    # config = BrowserConfig(headless=True)   # Standard headless
-    
+
     print("🐳 Running pytrends-modern in Docker container...")
-    print(f"📁 Profile: {config.user_data_dir}")
-    
+
     async with AsyncTrendReq(browser_config=config) as pytrends:
         pytrends.kw_list = ["Docker"]
         

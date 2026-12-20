@@ -5,6 +5,14 @@ All notable changes to pytrends-modern will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-20
+
+### Fixed
+
+- Python 3.8 installs now pin `lxml<6.2`.
+- The `browser` extra pins `pyobjc-core<11` on macOS with Python 3.8, so no manual pins are needed.
+- Corrected setup commands, extras and examples in the README, examples guide, contributing guide and Dockerfile example.
+
 ## [0.3.0] - 2026-12-20
 
 ### Upgrade notes
