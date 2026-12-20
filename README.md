@@ -28,7 +28,7 @@ pip install pytrends-modern[cli]        # CLI with Rich output
 pip install pytrends-modern[all]        # browser + cli + export
 ```
 
-On macOS with Python 3.8, install the browser extra for 0.3.0 with `pip install "pytrends-modern[browser]==0.3.0" "pyobjc-core<11"` to keep PyObjC compatible with Python 3.8.
+On macOS with Python 3.8, install the browser extra for 0.3.0 with `pip install "pytrends-modern[browser]==0.3.0" "pyobjc-core<11" "lxml<6.2"`.
 
 ## Quick Start
 
