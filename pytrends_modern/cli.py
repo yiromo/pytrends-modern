@@ -16,7 +16,7 @@ try:
 except ImportError:
     CLI_AVAILABLE = False
 
-from pytrends_modern import TrendReq, TrendsRSS
+from pytrends_modern import TrendReq, TrendsRSS, __version__
 from pytrends_modern.exceptions import PyTrendsPlusError
 
 
@@ -37,7 +37,7 @@ if CLI_AVAILABLE:
         console.print(f"[bold blue]ℹ[/bold blue] {msg}")
 
     @click.group()
-    @click.version_option(version="1.0.0", prog_name="pytrends-modern")
+    @click.version_option(version=__version__, prog_name="pytrends-modern")
     def cli() -> None:
         """
         pytrends-modern: Modern Google Trends API

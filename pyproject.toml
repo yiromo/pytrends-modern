@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pytrends-modern"
-version = "0.2.13"
-description = "Modern Google Trends API — HTTP API, RSS feeds, Camoufox browser mode, Selenium scraper, and async support"
+version = "0.3.0"
+description = "Modern Google Trends API — HTTP API, RSS feeds, Camoufox browser mode, CSV exports, and async support"
 readme = "README.md"
 requires-python = ">=3.8"
 license = {text = "LicenseRef-MITNC-1.0"}
 authors = [
     {name = "pytrends-modern contributors"}
 ]
-keywords = ["google", "trends", "api", "data", "scraping", "selenium", "rss"]
+keywords = ["google", "trends", "api", "data", "scraping", "camoufox", "rss"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
@@ -32,10 +32,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-selenium = [
-    "selenium>=4.0.0",
-    "webdriver-manager>=4.0.0",
-]
 browser = [
     "camoufox[geoip]>=0.4.11",
     "browserforge[all]>=1.0.0",
@@ -57,7 +53,7 @@ dev = [
     "ruff>=0.1.0",
 ]
 all = [
-    "pytrends-modern[selenium,cli,export]",
+    "pytrends-modern[browser,cli,export]",
 ]
 
 [project.urls]
@@ -95,8 +91,3 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "-v --cov=pytrends_modern --cov-report=term-missing"
-
-[tool.uv.workspace]
-members = [
-    "test_space",
-]

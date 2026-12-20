@@ -1,91 +1,68 @@
-"""
-Selenium-based scraper for Google Trends trending searches
-Uses browser automation to download CSV data when API endpoints are unavailable
-"""
+"""Google Trends Trending Now exports via Camoufox."""
 
-import os
-import time
-from typing import Optional, Union, List, Dict
+import shutil
+import tempfile
 from pathlib import Path
-import warnings
+from typing import Optional, Union
+from urllib.parse import urlencode
 
 import pandas as pd
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.webdriver.chrome.options import Options
-from selenium.common.exceptions import (
-    WebDriverException,
-    TimeoutException,
-    NoSuchElementException,
-)
 
 from . import exceptions
+from .config import TRENDING_URL
+
+
+_CATEGORIES = {
+    "all": 0,
+    "top": 0,
+    "business": 3,
+    "entertainment": 4,
+    "health": 7,
+    "science": 15,
+    "sports": 17,
+}
+_SORTS = {"relevance": "Relevance", "title": "Title", "volume": "Search volume", "recency": "Recency"}
 
 
 class TrendsScraper:
-    """
-    Selenium-based scraper for Google Trends when API endpoints are unavailable
-
-    This provides an alternative to deprecated API methods like trending_searches()
-    by using browser automation to download actual trending data.
-    """
+    """Download Trending Now CSVs in a reusable, signed-out Camoufox browser."""
 
     def __init__(self, headless: bool = True, download_dir: Optional[str] = None):
-        """
-        Initialize the scraper
-
-        Args:
-            headless: Run browser in headless mode
-            download_dir: Directory for downloads (default: temp directory)
-        """
         self.headless = headless
-
+        self._manager = None
+        self._browser = None
+        self._temp = None
         self._owns_download_dir = download_dir is None
         if download_dir is None:
-            import tempfile
-
-            self.download_dir = tempfile.mkdtemp(prefix="pytrends_")
+            self._new_temp_dir()
         else:
-            self.download_dir = os.path.abspath(download_dir)
-            os.makedirs(self.download_dir, exist_ok=True)
+            self.download_dir = str(Path(download_dir).absolute())
+            Path(self.download_dir).mkdir(parents=True, exist_ok=True)
 
-        self.driver = None
+    def _new_temp_dir(self) -> None:
+        self._temp = tempfile.TemporaryDirectory(prefix="pytrends_")
+        self.download_dir = self._temp.name
 
-    def _init_driver(self):
-        """Initialize Selenium WebDriver"""
-        if self.driver is not None:
-            return
-
-        chrome_options = Options()
-        prefs = {
-            "download.default_directory": self.download_dir,
-            "download.prompt_for_download": False,
-            "download.directory_upgrade": True,
-            "safebrowsing.enabled": True,
-        }
-        chrome_options.add_experimental_option("prefs", prefs)
-
-        if self.headless:
-            chrome_options.add_argument("--headless=new")
-            chrome_options.add_argument("--disable-gpu")
-            chrome_options.add_argument("--no-sandbox")
-            chrome_options.add_argument("--disable-dev-shm-usage")
-
-        chrome_options.add_argument("--log-level=3")
-        chrome_options.add_experimental_option("excludeSwitches", ["enable-logging"])
+    def _start(self) -> None:
+        if self._browser is not None:
+            if self._browser.is_connected():
+                return
+            self._close_browser()
+        if self._owns_download_dir and self._temp is None:
+            self._new_temp_dir()
+        try:
+            from camoufox.sync_api import Camoufox
+        except ImportError as exc:
+            raise exceptions.BrowserError(
+                "Install pytrends-modern[browser] and run python -m camoufox fetch"
+            ) from exc
 
         try:
-            self.driver = webdriver.Chrome(options=chrome_options)
-        except WebDriverException as e:
-            raise exceptions.BrowserError(
-                f"Failed to start Chrome browser: {e}\n\n"
-                "Please ensure:\n"
-                "1. Chrome/Chromium browser is installed\n"
-                "2. ChromeDriver is compatible with your Chrome version\n"
-                "3. You have proper permissions\n"
-            )
+            self._manager = Camoufox(headless=self.headless)
+            self._browser = self._manager.__enter__()
+        except Exception as exc:
+            self._close_browser()
+            raise exceptions.BrowserError(f"Could not start Camoufox: {exc}") from exc
 
     def trending_searches(
         self,
@@ -119,107 +96,54 @@ class TrendsScraper:
             >>> df = scraper.trending_searches(geo='US', hours=24)
             >>> print(df.head())
         """
-        self._init_driver()
+        category = category.lower()
+        if category not in _CATEGORIES or sort_by not in _SORTS or hours not in (4, 24, 48, 168):
+            raise exceptions.InvalidParameterError("Invalid trending category, sort order or hours")
 
-        # Get existing files before download
-        existing_files = set(f for f in os.listdir(self.download_dir) if f.endswith(".csv"))
+        params = {"geo": geo.upper(), "hl": "en-US", "hours": str(hours)}
+        if _CATEGORIES[category]:
+            params["category"] = str(_CATEGORIES[category])
 
+        self._start()
         try:
-            # Build URL with parameters
-            url = f"https://trends.google.com/trending?geo={geo}"
-
-            if hours != 24:
-                url += f"&hours={hours}"
-
-            # Add category if not 'all'
-            categories = {
-                "all": "",
-                "business": "b",
-                "entertainment": "e",
-                "health": "m",
-                "science": "t",
-                "sports": "s",
-                "top": "h",
-            }
-            cat_code = categories.get(category.lower(), "")
-            if cat_code:
-                url += f"&cat={cat_code}"
-
-            # Navigate to page
-            self.driver.get(url)
-
-            # Wait for page to load by checking for Export button
-            WebDriverWait(self.driver, 10).until(
-                EC.presence_of_element_located((By.XPATH, "//button[contains(., 'Export')]"))
-            )
-
-            # Click Export button
-            try:
-                export_button = WebDriverWait(self.driver, 10).until(
-                    EC.element_to_be_clickable((By.XPATH, "//button[contains(., 'Export')]"))
+            with self._browser.new_page(
+                viewport={"width": 1600, "height": 1000}, accept_downloads=True
+            ) as page:
+                response = page.goto(
+                    f"{TRENDING_URL}?{urlencode(params)}", wait_until="domcontentloaded"
                 )
-                export_button.click()
-                time.sleep(1)
+                if response is not None and response.status == 429:
+                    raise exceptions.TooManyRequestsError("Google Trends rate limit reached")
+                if response is not None and not response.ok:
+                    raise exceptions.DownloadError(f"Google Trends returned HTTP {response.status}")
 
-                # Click Download CSV from the menu
-                download_csv = WebDriverWait(self.driver, 5).until(
-                    EC.presence_of_element_located((By.CSS_SELECTOR, 'li[data-action="csv"]'))
-                )
-                self.driver.execute_script("arguments[0].click();", download_csv)
-                time.sleep(1)
+                page.locator("table tr:visible td").first.wait_for()
+                if active_only:
+                    page.get_by_role("button", name="All trends").click()
+                    page.locator("[role=switch]:visible").click()
+                    page.get_by_role("button", name="Active only").wait_for()
+                    page.keyboard.press("Escape")
+                if sort_by != "relevance":
+                    page.get_by_role("button", name="By relevance").click()
+                    page.get_by_role("menuitemradio", name=_SORTS[sort_by]).click()
+                page.get_by_role("button", name="Export").click()
+                with page.expect_download() as event:
+                    page.locator('li[data-action="csv"]').click()
+                source = event.value.path()
+                if not source.stat().st_size:
+                    raise exceptions.DownloadError("Google Trends returned an empty CSV")
+                if return_df:
+                    return pd.read_csv(source)
 
-            except Exception as e:
-                raise exceptions.DownloadError(f"Could not find or click Export/CSV button: {e}")
-
-            # Wait for file download
-            max_wait = 30
-            waited = 0
-            downloaded_file = None
-
-            while waited < max_wait:
-                current_files = set(f for f in os.listdir(self.download_dir) if f.endswith(".csv"))
-                new_files = current_files - existing_files
-
-                if new_files:
-                    # Get the most recently created file
-                    newest = max(
-                        new_files,
-                        key=lambda f: os.path.getctime(os.path.join(self.download_dir, f)),
-                    )
-                    downloaded_file = os.path.join(self.download_dir, newest)
-
-                    # Verify file is complete (size > 0 and not growing)
-                    size1 = os.path.getsize(downloaded_file)
-                    time.sleep(0.5)
-                    size2 = os.path.getsize(downloaded_file)
-
-                    if size1 > 0 and size1 == size2:
-                        break
-
-                time.sleep(0.5)
-                waited += 0.5
-
-            if not downloaded_file:
-                raise exceptions.DownloadError(
-                    f"Download timeout after {max_wait}s. No CSV file appeared in {self.download_dir}"
-                )
-
-            # Return DataFrame or path
-            if return_df:
-                df = pd.read_csv(downloaded_file)
-                # Clean up file
-                try:
-                    os.remove(downloaded_file)
-                except:
-                    pass
-                return df
-            else:
-                return downloaded_file
-
-        except Exception as e:
-            if isinstance(e, (exceptions.BrowserError, exceptions.DownloadError)):
-                raise
-            raise exceptions.DownloadError(f"Scraping failed: {e}")
+                with source.open("rb") as data, tempfile.NamedTemporaryFile(
+                    dir=self.download_dir, prefix="trends_", suffix=".csv", delete=False
+                ) as target:
+                    shutil.copyfileobj(data, target)
+                    return target.name
+        except exceptions.PyTrendsPlusError:
+            raise
+        except Exception as exc:
+            raise exceptions.DownloadError(f"Could not export Trending Now CSV: {exc}") from exc
 
     def today_searches(self, geo: str = "US", return_df: bool = True) -> Union[pd.DataFrame, str]:
         """
@@ -266,28 +190,23 @@ class TrendsScraper:
         """Context manager cleanup"""
         self.close()
 
-    def close(self):
-        # Ignore errors during shutdown
-        """Close browser and cleanup"""
-        if self.driver:
-            try:
-                self.driver.quit()
-            except:
-                pass
-            self.driver = None
+    def _close_browser(self) -> None:
+        manager, self._manager = self._manager, None
+        self._browser = None
+        if manager is not None:
+            manager.__exit__(None, None, None)
 
-        if self._owns_download_dir and self.download_dir:
-            import shutil
-
-            try:
-                shutil.rmtree(self.download_dir, ignore_errors=True)
-            except Exception:
-                pass
-            self._owns_download_dir = False
+    def close(self) -> None:
+        """Close the browser and remove only scraper-owned temporary files."""
+        try:
+            self._close_browser()
+        finally:
+            if self._temp is not None:
+                self._temp.cleanup()
+                self._temp = None
 
     def __del__(self):
-        """Cleanup on deletion"""
         try:
             self.close()
-        except:
+        except Exception:
             pass

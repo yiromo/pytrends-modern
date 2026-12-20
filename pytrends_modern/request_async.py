@@ -5,13 +5,15 @@ Async Google Trends API request module with Camoufox support
 import asyncio
 import json
 import time
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import quote
 
 import pandas as pd
 
 from pytrends_modern import exceptions
 from pytrends_modern.browser_config_camoufox import BrowserConfig
-from pytrends_modern.config import EXPLORE_URL
+from pytrends_modern.config import DEFAULT_HL, EXPLORE_URL, SUGGESTIONS_URL
+from pytrends_modern.rss import TrendsRSS
 from pytrends_modern.utils import strip_jsonp_prefix
 
 
@@ -86,7 +88,7 @@ class AsyncTrendReq:
             await asyncio.sleep(delay)
     
     async def _init_camoufox(self) -> None:
-        """Initialize Camoufox browser with persistent context (async)"""
+        """Initialize a temporary or persistent Camoufox session."""
         try:
             from camoufox.async_api import AsyncCamoufox
         except ImportError:
@@ -101,14 +103,11 @@ class AsyncTrendReq:
         )
         
         from pytrends_modern.camoufox_setup import is_profile_configured
-        profile_ready = is_profile_configured(user_data_dir)
+        persistent = self.browser_config.persistent_context
+        profile_ready = persistent and is_profile_configured(user_data_dir)
 
         google_sign_in_enabled = getattr(self.browser_config, 'google_sign_in', False)
-        if (
-            not profile_ready
-            and not google_sign_in_enabled
-            and self.browser_config.persistent_context
-        ):
+        if persistent and not profile_ready and not google_sign_in_enabled:
             raise exceptions.BrowserError(
                 f"Camoufox profile not configured at: {user_data_dir}\n"
                 "You must set up your Google account login first:\n\n"
@@ -144,8 +143,8 @@ class AsyncTrendReq:
 
         try:
             camoufox_manager = AsyncCamoufox(
-                persistent_context=self.browser_config.persistent_context,
-                user_data_dir=user_data_dir if self.browser_config.persistent_context else None,
+                persistent_context=persistent,
+                **({"user_data_dir": user_data_dir} if persistent else {}),
                 headless=self.browser_config.headless,
                 humanize=self.browser_config.humanize if hasattr(self.browser_config, 'humanize') else True,
                 os=self.browser_config.os if hasattr(self.browser_config, 'os') else 'linux',
@@ -156,8 +155,9 @@ class AsyncTrendReq:
             )
             
             self.browser = camoufox_manager
-            self.browser_context = await camoufox_manager.__aenter__()
+            session = await camoufox_manager.__aenter__()
             
+            self.browser_context = session if persistent else await session.new_context()
             if self.browser_context.pages:
                 self.browser_page = self.browser_context.pages[0]
             else:
@@ -169,11 +169,10 @@ class AsyncTrendReq:
                 await self._ensure_signed_in()
                 self.browser_responses_cache.clear()
             
-        except exceptions.BrowserError:
-            raise
-        except exceptions.ConfigurationError:
-            raise
-        except Exception as e:
+        except BaseException as e:
+            await self._close_browser()
+            if not isinstance(e, Exception) or isinstance(e, exceptions.PyTrendsPlusError):
+                raise
             raise exceptions.BrowserError(f"Failed to initialize AsyncCamoufox: {e}")
     
     async def _close_browser(self) -> None:
@@ -515,6 +514,39 @@ class AsyncTrendReq:
         from pytrends_modern.request import TrendReq
         return TrendReq._parse_relatedsearches_response(self, data)
     
+    async def _get_text(self, url: str) -> str:
+        if self.browser_context is None:
+            raise exceptions.BrowserError("Browser not initialized")
+        response = await self.browser_context.request.get(url)
+        try:
+            if response.status == 429:
+                raise exceptions.TooManyRequestsError("Google Trends rate limit reached")
+            if not response.ok:
+                raise exceptions.ResponseError(f"Google Trends returned HTTP {response.status}")
+            return await response.text()
+        finally:
+            await response.dispose()
+
+    async def suggestions(self, keyword: str, hl: str = DEFAULT_HL) -> List[Dict[str, Any]]:
+        """Get autocomplete suggestions using the active browser session."""
+        url = f"{SUGGESTIONS_URL}{quote(keyword, safe='')}?hl={quote(hl, safe='')}"
+        text = await self._get_text(url)
+        try:
+            data = json.loads(strip_jsonp_prefix(text))
+        except json.JSONDecodeError as e:
+            raise exceptions.ResponseError("Invalid autocomplete response") from e
+        return data.get("default", {}).get("topics", [])
+
+    async def realtime_trending_searches(
+        self, pn: str = "US", cat: str = "all", count: int = 300
+    ) -> pd.DataFrame:
+        """Return up to count RSS titles using the active browser session."""
+        if cat != "all":
+            raise exceptions.InvalidParameterError("RSS only supports cat='all'")
+        rss = TrendsRSS()
+        text = await self._get_text(rss._feed_url(pn))
+        return rss._realtime_frame(rss._titles(text), count)
+
     async def interest_over_time(self) -> pd.DataFrame:
         """
         Get interest over time data (async)

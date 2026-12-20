@@ -51,7 +51,7 @@ class InvalidParameterError(PyTrendsPlusError):
 
 
 class BrowserError(PyTrendsPlusError):
-    """Exception for Selenium browser errors"""
+    """Exception for browser errors"""
 
     pass
 

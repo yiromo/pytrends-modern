@@ -5,6 +5,26 @@ All notable changes to pytrends-modern will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-20
+
+### Upgrade notes
+
+- Install `pytrends-modern[browser]` or `pytrends-modern[all]` and run `python -m camoufox fetch` for CSV exports. Camoufox replaces Selenium and ChromeDriver. The `selenium` extra has been removed.
+- The three HTTP trending methods now read the current RSS snapshot because the previous endpoints returned 404. `today_searches()` can include earlier trends. `realtime_trending_searches()` accepts only `cat="all"` and returns a single `title` column. Use `TrendsScraper` for a full time window.
+- The project now uses MITNC-1.0 (MIT + NO CLAUDE). See LICENSE for the exclusions. Releases through 0.2.13 retain their MIT terms.
+
+### Added
+
+- Kazakhstan RSS support and async autocomplete and real-time search methods.
+- CSV export filters for active trends, categories and sort order. The scraper reuses the browser and closes each download page.
+
+### Fixed
+
+- Temporary browser sessions now open without a saved profile in both sync and async clients.
+- The scraper reconnects after a browser disconnect and keeps previously saved files intact.
+- Keyword comparisons with query data but no topic widgets return empty topic results.
+- The HTTP client preserves the final rate-limit response after retries. The CLI reports the installed package version.
+
 ## [0.2.13] - 2026-09-06
 
 ### Fixed

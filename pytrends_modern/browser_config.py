@@ -36,7 +36,7 @@ class BrowserConfig:
         >>> # With proxy auth
         >>> config = BrowserConfig(
         ...     browser_path='/usr/bin/chromium',
-        ...     proxy='153.80.44.3:64804',
+        ...     proxy=proxy_address,
         ...     proxy_username='user',
         ...     proxy_password='pass',
         ...     user_data_dir='~/.config/chromium-pytrends'

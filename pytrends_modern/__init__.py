@@ -2,7 +2,7 @@
 pytrends-modern: Modern Google Trends API
 """
 
-__version__ = "0.2.13"
+__version__ = "0.3.0"
 __author__ = "pytrends-modern contributors"
 __license__ = "MITNC-1.0"
 
@@ -20,10 +20,7 @@ from pytrends_modern.exceptions import (
     ConfigurationError,
 )
 
-try:
-    from pytrends_modern.scraper import TrendsScraper
-except ImportError:
-    TrendsScraper = None  # type: ignore[assignment,misc]
+from pytrends_modern.scraper import TrendsScraper
 
 __all__ = [
     "TrendReq",

@@ -1,6 +1,6 @@
 # pytrends-modern
 
-Modern Google Trends API — HTTP API, RSS feeds, browser automation, and Selenium scraping in one library.
+Modern Google Trends API — HTTP API, RSS feeds, Camoufox browser automation, and CSV exports in one library.
 
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/yiromo/pytrends-modern/blob/main/LICENSE)
@@ -9,10 +9,10 @@ Modern Google Trends API — HTTP API, RSS feeds, browser automation, and Seleni
 
 - **Full Google Trends API** — interest over time, by region, related topics/queries, suggestions
 - **RSS Feed** — fast real-time trending data with images and news articles
-- **Camoufox Browser Mode** — bypass rate limits with anti-detection fingerprinting and Google account login
+- **Camoufox Browser Mode** — use a temporary browser or a saved Google session
 - **Auto Google Sign-In** — automated login flow, zero manual interaction
 - **Async Support** — `AsyncTrendReq` with async Camoufox browser
-- **Selenium Scraper** — CSV export for comprehensive trending data when API endpoints are deprecated
+- **Trending Now** — download CSV files or read them into pandas with Camoufox
 - **CLI** — command-line interface with Rich table output
 - **Retry & Proxy Rotation** — exponential backoff, multi-proxy support, user-agent rotation
 
@@ -23,9 +23,9 @@ pip install pytrends-modern
 
 # Optional extras
 pip install pytrends-modern[browser]    # Camoufox browser mode
-pip install pytrends-modern[selenium]   # Selenium scraper
+python -m camoufox fetch
 pip install pytrends-modern[cli]        # CLI with Rich output
-pip install pytrends-modern[all]        # selenium + cli + export
+pip install pytrends-modern[all]        # browser + cli + export
 ```
 
 ## Quick Start
@@ -63,7 +63,7 @@ for trend in trends:
 
 ### Browser Mode (Camoufox)
 
-Uses a real browser with anti-detection fingerprinting to access Google Trends via your Google account. Requires a one-time profile setup.
+Set `persistent_context=False` for a temporary browser without a saved login. To reuse a Google session, set up a persistent profile once as shown below.
 
 ```python
 from pytrends_modern import TrendReq, BrowserConfig
@@ -81,7 +81,7 @@ df = pytrends.interest_over_time()
 
 **Limitations:** 1 keyword per request, worldwide geo only, `today 1-m` or `today 12-m` timeframes.
 
-> **Note:** Browser mode automatically uses the legacy Google Trends UI (`&legacy` parameter) for more reliable API responses and consistent behavior.
+> **Note:** Keyword searches use the classic Explore page (`&legacy`). Google may return empty topic lists even when related queries are available.
 
 > **SVG Fallback:** When Google returns 429/500 errors and the API network responses are empty, `interest_over_time()` automatically falls back to scraping the SVG chart rendered in the browser. This extracts approximate values (0–100) from the chart's path coordinates, so data may be slightly less precise than the API response but still usable.
 
@@ -99,8 +99,8 @@ pytrends = TrendReq(browser_config=config)
 result = pytrends.trending_analysis_merged(
     timeframe='now 7-d', geo='RU', hl='ru', gprop='youtube'
 )
-print(result['topics']['top'].head())   # trending topics
-print(result['queries']['top'].head())  # trending queries
+print(result['topics']['top'])   # trending topics
+print(result['queries']['top'])  # trending queries
 
 # Or call individually
 topics = pytrends.trending_analysis_topics(
@@ -141,17 +141,19 @@ GOOGLE_ACC_PASSWORD="..." GOOGLE_ACC_EMAIL="you@gmail.com" python -m pytrends_mo
 
 Auto sign-in also works if your session expires mid-run — it will detect the "Sign in" button and re-authenticate automatically. In `--headless` mode the command fails fast instead of waiting for a manual login.
 
-### Selenium Scraper
+### Camoufox CSV export
 
-For comprehensive trending data (400+ results) when the API is unavailable:
+Download the Trending Now CSV for a specific time window. The number of rows varies by country and time.
 
 ```python
 from pytrends_modern import TrendsScraper
 
-scraper = TrendsScraper(headless=True)
-df = scraper.trending_searches(geo='US', hours=24)
-scraper.close()
+with TrendsScraper(headless=True, download_dir="exports") as scraper:
+    df = scraper.today_searches(geo="KZ")
+    path = scraper.realtime_trending_searches(geo="US", return_df=False)
 ```
+
+Use the `browser` extra for CSV exports. The scraper uses a fresh page for each download and reuses the browser until you close it. With `return_df=False`, pass `download_dir` to keep the file after closing. Otherwise the scraper cleans up its temporary directory.
 
 ### CLI
 
@@ -192,11 +194,13 @@ TrendReq(
 | `related_topics()` | Related topics dict |
 | `related_queries()` | Related queries dict |
 | `trending_searches(pn)` | Trending searches by country |
-| `today_searches(pn)` | Daily trends |
-| `realtime_trending_searches(pn, cat, count)` | Real-time trends |
+| `today_searches(pn)` | Current RSS titles as a Series |
+| `realtime_trending_searches(pn, cat, count)` | Current RSS titles as a DataFrame |
 | `top_charts(date, hl, tz, geo)` | Top charts for a year |
 | `suggestions(keyword)` | Keyword autocomplete suggestions |
 | `categories()` | Available category list |
+
+The three trending methods use the current Google Trends RSS feed. It usually contains about ten items. `today_searches` returns a snapshot and can include trends that started before today. `realtime_trending_searches` accepts only `cat="all"`. The result has a single `title` column because RSS omits entity names. For a 24-hour export, use `TrendsScraper.today_searches`.
 
 **Timeframes:** `now 1-H`, `now 4-H`, `now 1-d`, `now 7-d`, `today 1-m`, `today 3-m`, `today 12-m`, `today 5-y`, `all`, or `YYYY-MM-DD YYYY-MM-DD`.
 
@@ -230,7 +234,7 @@ Set `persistent_context=False` to launch a fresh, profile-less browser each time
 
 ### AsyncTrendReq
 
-Async version of browser mode. Requires `BrowserConfig` (HTTP-only async is not supported).
+Use `AsyncTrendReq` inside `async with`. The methods `await pytrends.suggestions("Python")` and `await pytrends.realtime_trending_searches(pn="KZ")` use the active browser session.
 
 ```python
 import asyncio
@@ -329,7 +333,7 @@ PyPI releases through 0.2.13 were published under MIT.
 ## Credits
 
 - [pytrends](https://github.com/GeneralMills/pytrends) — original Google Trends API
-- [trendspyg](https://github.com/flack0x/trendspyg) — RSS feed support and Selenium approach
+- [trendspyg](https://github.com/flack0x/trendspyg) — RSS feed support and CSV export approach
 
 ## Disclaimer
 

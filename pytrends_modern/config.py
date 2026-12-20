@@ -7,6 +7,7 @@ from typing import Dict
 # Base URL for Google Trends
 BASE_TRENDS_URL = "https://trends.google.com/trends"
 EXPLORE_URL = f"{BASE_TRENDS_URL}/explore"
+TRENDING_URL = "https://trends.google.com/trending"
 
 # API Endpoints
 GENERAL_URL = f"{BASE_TRENDS_URL}/api/explore"
@@ -14,12 +15,9 @@ INTEREST_OVER_TIME_URL = f"{BASE_TRENDS_URL}/api/widgetdata/multiline"
 MULTIRANGE_INTEREST_OVER_TIME_URL = f"{BASE_TRENDS_URL}/api/widgetdata/multirange"
 INTEREST_BY_REGION_URL = f"{BASE_TRENDS_URL}/api/widgetdata/comparedgeo"
 RELATED_QUERIES_URL = f"{BASE_TRENDS_URL}/api/widgetdata/relatedsearches"
-TRENDING_SEARCHES_URL = f"{BASE_TRENDS_URL}/hottrends/visualize/internal/data"
 TOP_CHARTS_URL = f"{BASE_TRENDS_URL}/api/topcharts"
 SUGGESTIONS_URL = f"{BASE_TRENDS_URL}/api/autocomplete/"
 CATEGORIES_URL = f"{BASE_TRENDS_URL}/api/explore/pickers/category"
-TODAY_SEARCHES_URL = f"{BASE_TRENDS_URL}/api/dailytrends"
-REALTIME_TRENDING_SEARCHES_URL = f"{BASE_TRENDS_URL}/api/realtimetrends"
 
 # HTTP Error codes to retry
 ERROR_CODES = (500, 502, 504, 429)
@@ -60,6 +58,7 @@ COUNTRIES: Dict[str, str] = {
     "AR": "Argentina",
     "JP": "Japan",
     "KR": "South Korea",
+    "KZ": "Kazakhstan",
     "CN": "China",
     "RU": "Russia",
     "ZA": "South Africa",

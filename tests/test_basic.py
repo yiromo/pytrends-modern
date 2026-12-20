@@ -22,6 +22,11 @@ from pytrends_modern.utils import (
 class TestTrendReq:
     """Tests for TrendReq class"""
 
+    @pytest.fixture(autouse=True)
+    def offline_client(self, request, monkeypatch):
+        if not request.node.get_closest_marker("integration"):
+            monkeypatch.setattr(TrendReq, "_get_google_cookie", lambda self: {})
+
     def test_initialization(self):
         """Test TrendReq initialization"""
         pytrends = TrendReq(hl="en-US", tz=360)
@@ -29,11 +34,37 @@ class TestTrendReq:
         assert pytrends.tz == 360
         assert isinstance(pytrends.kw_list, list)
 
-    def test_build_payload_valid(self):
+    def test_build_payload_valid(self, monkeypatch):
         """Test build_payload with valid parameters"""
         pytrends = TrendReq()
+        monkeypatch.setattr(pytrends, "_get_data", lambda **kwargs: {"widgets": []})
         pytrends.build_payload(["Python"], timeframe="today 12-m")
         assert pytrends.kw_list == ["Python"]
+
+    def test_comparison_without_topic_widgets(self, monkeypatch):
+        client = TrendReq()
+        widgets = [{"id": "RELATED_QUERIES_0"}, {"id": "RELATED_QUERIES_1"}]
+        monkeypatch.setattr(client, "_get_data", lambda **kwargs: {"widgets": widgets})
+        client.build_payload(["Python", "JavaScript"])
+        assert client.related_topics() == {
+            "Python": {"top": None, "rising": None},
+            "JavaScript": {"top": None, "rising": None},
+        }
+
+    def test_rate_limit_response(self, monkeypatch):
+        from requests import Response
+
+        response = Response()
+        response.status_code = 429
+
+        def get(session, url, **kwargs):
+            assert not session.get_adapter(url).max_retries.raise_on_status
+            return response
+
+        monkeypatch.setattr("requests.Session.get", get)
+        with pytest.raises(TooManyRequestsError) as error:
+            TrendReq().today_searches()
+        assert error.value.response is response
 
     def test_build_payload_too_many_keywords(self):
         """Test build_payload with too many keywords"""

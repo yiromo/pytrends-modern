@@ -17,6 +17,7 @@ from requests.packages.urllib3.util.retry import Retry
 
 from pytrends_modern import exceptions
 from pytrends_modern.browser_config_camoufox import BrowserConfig
+from pytrends_modern.rss import TrendsRSS
 from pytrends_modern.utils import strip_jsonp_prefix
 from pytrends_modern.config import (
     BASE_TRENDS_URL,
@@ -32,12 +33,9 @@ from pytrends_modern.config import (
     GENERAL_URL,
     INTEREST_BY_REGION_URL,
     INTEREST_OVER_TIME_URL,
-    REALTIME_TRENDING_SEARCHES_URL,
     RELATED_QUERIES_URL,
     SUGGESTIONS_URL,
-    TODAY_SEARCHES_URL,
     TOP_CHARTS_URL,
-    TRENDING_SEARCHES_URL,
     USER_AGENTS,
     VALID_GPROP,
 )
@@ -99,12 +97,12 @@ class TrendReq:
             backoff_factor: Backoff factor for exponential backoff
             requests_args: Additional arguments to pass to requests
             rotate_user_agent: Whether to rotate user agents
-            browser_config: DrissionPage browser configuration (experimental)
+            browser_config: Camoufox browser configuration (experimental)
                            
                            ⚠️ LIMITATIONS when using browser_config:
                            - Only 1 keyword supported (no comparison)
                            - Only WORLDWIDE geo supported (no geo filtering)
-                           - Requires Chrome/Chromium browser installed
+                           - Requires Camoufox
         """
         # Browser mode initialization
         self.browser_config = browser_config
@@ -122,8 +120,7 @@ class TrendReq:
                 "   - Only 1 keyword supported (no keyword comparison)\n"
                 "   - Timeframe: 'today 1-m' (default) or 'today 12-m'\n"
                 "   - Only WORLDWIDE geo supported\n"
-                "   - Requires Google account login (first run)\n"
-                "   - Login session is saved for future runs",
+                "   - Only persistent profiles retain login sessions",
                 UserWarning,
                 stacklevel=2
             )
@@ -220,7 +217,7 @@ class TrendReq:
             time.sleep(delay)
     
     def _init_camoufox(self) -> None:
-        """Initialize Camoufox browser with persistent context"""
+        """Initialize a temporary or persistent Camoufox session."""
         try:
             from camoufox.sync_api import Camoufox
         except ImportError:
@@ -235,14 +232,11 @@ class TrendReq:
         )
         
         from pytrends_modern.camoufox_setup import is_profile_configured
-        profile_ready = is_profile_configured(user_data_dir)
+        persistent = self.browser_config.persistent_context
+        profile_ready = persistent and is_profile_configured(user_data_dir)
 
         google_sign_in_enabled = getattr(self.browser_config, 'google_sign_in', False)
-        if (
-            not profile_ready
-            and not google_sign_in_enabled
-            and self.browser_config.persistent_context
-        ):
+        if persistent and not profile_ready and not google_sign_in_enabled:
             raise exceptions.BrowserError(
                 f"Camoufox profile not configured at: {user_data_dir}\n"
                 "You must set up your Google account login first:\n\n"
@@ -280,8 +274,8 @@ class TrendReq:
 
         try:
             camoufox_manager = Camoufox(
-                persistent_context=self.browser_config.persistent_context,
-                user_data_dir=user_data_dir if self.browser_config.persistent_context else None,
+                persistent_context=persistent,
+                **({"user_data_dir": user_data_dir} if persistent else {}),
                 headless=self.browser_config.headless,
                 humanize=self.browser_config.humanize if hasattr(self.browser_config, 'humanize') else True,
                 os=self.browser_config.os if hasattr(self.browser_config, 'os') else 'linux',
@@ -292,8 +286,9 @@ class TrendReq:
             )
             
             self.browser = camoufox_manager
-            self.browser_context = camoufox_manager.__enter__()
+            session = camoufox_manager.__enter__()
             
+            self.browser_context = session if persistent else session.new_context()
             if self.browser_context.pages:
                 self.browser_page = self.browser_context.pages[0]
             else:
@@ -305,11 +300,10 @@ class TrendReq:
                 self._ensure_signed_in()
                 self.browser_responses_cache.clear()
             
-        except exceptions.BrowserError:
-            raise
-        except exceptions.ConfigurationError:
-            raise
-        except Exception as e:
+        except BaseException as e:
+            self._close_browser()
+            if not isinstance(e, Exception) or isinstance(e, exceptions.PyTrendsPlusError):
+                raise
             raise exceptions.BrowserError(f"Failed to initialize Camoufox: {e}")
     
     def _close_browser(self) -> None:
@@ -873,24 +867,7 @@ class TrendReq:
         if len(self.proxies) > 0:
             self.proxy_index = (self.proxy_index + 1) % len(self.proxies)
 
-    def _get_data(
-        self, url: str, method: str = GET_METHOD, **kwargs: Any
-    ) -> Dict[str, Any]:
-        """
-        Send request to Google Trends and return JSON response
-
-        Args:
-            url: Target URL
-            method: HTTP method ('get' or 'post')
-            **kwargs: Additional arguments for request
-
-        Returns:
-            Parsed JSON response as dictionary
-
-        Raises:
-            exceptions.TooManyRequestsError: If rate limited (HTTP 429)
-            exceptions.ResponseError: For other HTTP errors
-        """
+    def _request(self, url: str, method: str = GET_METHOD, **kwargs: Any) -> requests.Response:
         # Create session
         session = requests.Session()
 
@@ -902,6 +879,7 @@ class TrendReq:
                 connect=self.retries,
                 backoff_factor=self.backoff_factor,
                 status_forcelist=ERROR_CODES,
+                raise_on_status=False,
                 allowed_methods=frozenset(["GET", "POST"]),
             )
             adapter = HTTPAdapter(max_retries=retry_strategy)
@@ -933,9 +911,32 @@ class TrendReq:
         if response.status_code == 429:
             raise exceptions.TooManyRequestsError.from_response(response)
 
+        if response.status_code != 200:
+            raise exceptions.ResponseError.from_response(response)
+        return response
+
+    def _get_data(
+        self, url: str, method: str = GET_METHOD, **kwargs: Any
+    ) -> Dict[str, Any]:
+        """
+        Send request to Google Trends and return JSON response
+
+        Args:
+            url: Target URL
+            method: HTTP method ('get' or 'post')
+            **kwargs: Additional arguments for request
+
+        Returns:
+            Parsed JSON response as dictionary
+
+        Raises:
+            exceptions.TooManyRequestsError: If rate limited (HTTP 429)
+            exceptions.ResponseError: For other HTTP errors
+        """
+        response = self._request(url, method, **kwargs)
         # Check if response contains JSON
         content_type = response.headers.get("Content-Type", "")
-        if response.status_code == 200 and any(
+        if any(
             t in content_type
             for t in ["application/json", "application/javascript", "text/javascript"]
         ):
@@ -1285,6 +1286,8 @@ class TrendReq:
         
         # Standard mode
         if not self.related_topics_widget_list:
+            if self.related_queries_widget_list:
+                return {kw: {"top": None, "rising": None} for kw in self.kw_list}
             raise exceptions.ResponseError(
                 "No related topics widgets available. Call build_payload() first."
             )
@@ -1431,93 +1434,26 @@ class TrendReq:
             >>> df = pytrends.trending_searches(pn='united_states')
             >>> print(df.head())
         """
-        req_json = self._get_data(url=TRENDING_SEARCHES_URL, method=self.GET_METHOD)
-
-        if pn not in req_json:
-            raise exceptions.InvalidParameterError(
-                f"Country '{pn}' not found. Available: {list(req_json.keys())}"
-            )
-
-        return pd.DataFrame(req_json[pn])
+        return self.today_searches(pn).to_frame()
 
     def today_searches(self, pn: str = "US") -> pd.Series:
-        """
-        Get today's trending searches (Daily Trends)
+        """Return titles from the current Google Trends RSS feed for a country."""
+        return pd.Series(self._rss_titles(pn), dtype=object)
 
-        Args:
-            pn: Country code (e.g., 'US', 'GB')
-
-        Returns:
-            Series of today's trending search titles
-
-        Example:
-            >>> pytrends = TrendReq()
-            >>> df = pytrends.today_searches(pn='US')
-            >>> print(df.head())
-        """
-        params = {"ns": 15, "geo": pn, "tz": "-180", "hl": self.hl}
-
-        req_json = self._get_data(
-            url=TODAY_SEARCHES_URL,
-            method=self.GET_METHOD,
-            params=params,
-        )
-
-        try:
-            trends = req_json["default"]["trendingSearchesDays"][0]["trendingSearches"]
-            return pd.Series([trend["title"] for trend in trends], dtype=object)
-        except (KeyError, IndexError):
-            return pd.Series(dtype=object)
+    def _rss_titles(self, pn: str) -> List[str]:
+        rss = TrendsRSS()
+        response = self._request(rss._feed_url(pn))
+        titles = rss._titles(response.text)
+        self._get_new_proxy()
+        return titles
 
     def realtime_trending_searches(
         self, pn: str = "US", cat: str = "all", count: int = 300
     ) -> pd.DataFrame:
-        """
-        Get real-time trending searches
-
-        Args:
-            pn: Country code (e.g., 'US', 'GB')
-            cat: Category ('all' or specific category)
-            count: Maximum number of results (max 300)
-
-        Returns:
-            DataFrame of real-time trending searches with entity names and titles
-        """
-        # Validate count
-        ri_value = min(count, 300)
-        rs_value = min(count - 1, 200)
-
-        params = {
-            "ns": 15,
-            "geo": pn,
-            "tz": "300",
-            "hl": self.hl,
-            "cat": cat,
-            "fi": "0",
-            "fs": "0",
-            "ri": ri_value,
-            "rs": rs_value,
-            "sort": 0,
-        }
-
-        req_json = self._get_data(
-            url=REALTIME_TRENDING_SEARCHES_URL,
-            method=self.GET_METHOD,
-            params=params,
-        )
-
-        try:
-            trending_stories = req_json["storySummaries"]["trendingStories"]
-
-            # Extract only wanted keys
-            wanted_keys = ["entityNames", "title"]
-            filtered_data = [
-                {key: ts[key] for key in wanted_keys if key in ts} for ts in trending_stories
-            ]
-
-            return pd.DataFrame(filtered_data)
-        except KeyError:
-            return pd.DataFrame()
+        """Return up to count RSS titles. The feed supplies no entity names or categories."""
+        if cat != "all":
+            raise exceptions.InvalidParameterError("RSS only supports cat='all'")
+        return TrendsRSS._realtime_frame(self._rss_titles(pn), count)
 
     def top_charts(
         self, date: int, hl: str = "en-US", tz: int = 300, geo: str = "GLOBAL"

@@ -77,6 +77,21 @@ class TrendsRSS:
 
         raise InvalidParameterError(error_msg)
 
+    def _feed_url(self, country: str) -> str:
+        if len(country) == 2 and country.isascii() and country.isalpha():
+            return self.RSS_URL_TEMPLATE.format(geo=country.upper())
+        name = country.replace("_", " ").casefold()
+        geo = next((code for code, label in COUNTRIES.items() if label.casefold() == name), country)
+        return self.RSS_URL_TEMPLATE.format(geo=self._validate_geo(geo))
+
+    def _titles(self, xml: str) -> List[str]:
+        trends = self._parse_rss_feed(xml, include_images=False, include_articles=False)
+        return [trend["title"] for trend in trends if trend["title"]]
+
+    @staticmethod
+    def _realtime_frame(titles: List[str], count: int) -> pd.DataFrame:
+        return pd.DataFrame({"title": titles[:max(0, count)]})
+
     def _parse_rss_feed(
         self,
         xml_content: str,
