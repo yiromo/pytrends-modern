@@ -3,7 +3,7 @@
 Modern Google Trends API — HTTP API, RSS feeds, browser automation, and Selenium scraping in one library.
 
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/yiromo/pytrends-modern/blob/main/LICENSE)
 
 ## Features
 
@@ -319,6 +319,12 @@ pytest                                    # unit tests
 pytest --integration                      # include live API tests
 pytest --cov=pytrends_modern              # with coverage
 ```
+
+## License
+
+[MIT + NO CLAUDE (MITNC-1.0)](https://github.com/yiromo/pytrends-modern/blob/main/LICENSE) permits commercial use and excludes Anthropic and the other parties defined in Section 2. Third-party code retains its original licenses.
+
+PyPI releases through 0.2.13 were published under MIT.
 
 ## Credits
 
