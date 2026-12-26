@@ -3,14 +3,13 @@
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Optional, Union
+from typing import Any, Optional, Union
 from urllib.parse import urlencode
 
 import pandas as pd
 
 from . import exceptions
 from .config import TRENDING_URL
-
 
 _CATEGORIES = {
     "all": 0,
@@ -21,7 +20,12 @@ _CATEGORIES = {
     "science": 15,
     "sports": 17,
 }
-_SORTS = {"relevance": "Relevance", "title": "Title", "volume": "Search volume", "recency": "Recency"}
+_SORTS = {
+    "relevance": "Relevance",
+    "title": "Title",
+    "volume": "Search volume",
+    "recency": "Recency",
+}
 
 
 class TrendsScraper:
@@ -29,9 +33,9 @@ class TrendsScraper:
 
     def __init__(self, headless: bool = True, download_dir: Optional[str] = None):
         self.headless = headless
-        self._manager = None
-        self._browser = None
-        self._temp = None
+        self._manager: Any = None
+        self._browser: Any = None
+        self._temp: Optional["tempfile.TemporaryDirectory[str]"] = None
         self._owns_download_dir = download_dir is None
         if download_dir is None:
             self._new_temp_dir()
@@ -40,8 +44,9 @@ class TrendsScraper:
             Path(self.download_dir).mkdir(parents=True, exist_ok=True)
 
     def _new_temp_dir(self) -> None:
-        self._temp = tempfile.TemporaryDirectory(prefix="pytrends_")
-        self.download_dir = self._temp.name
+        temp = tempfile.TemporaryDirectory(prefix="pytrends_")
+        self._temp = temp
+        self.download_dir = temp.name
 
     def _start(self) -> None:
         if self._browser is not None:
@@ -182,11 +187,11 @@ class TrendsScraper:
         """
         return self.trending_searches(geo=geo, hours=hours, return_df=return_df)
 
-    def __enter__(self):
+    def __enter__(self) -> "TrendsScraper":
         """Context manager support"""
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(self, *exc_info: object) -> None:
         """Context manager cleanup"""
         self.close()
 
@@ -205,7 +210,7 @@ class TrendsScraper:
                 self._temp.cleanup()
                 self._temp = None
 
-    def __del__(self):
+    def __del__(self) -> None:
         try:
             self.close()
         except Exception:

@@ -159,7 +159,7 @@ CATEGORIES: Dict[str, int] = {
     "autos_vehicles": 47,
     "beauty_fitness": 44,
     "books_literature": 22,
-    "business_industrial": 7,
+    "business_industrial": 12,
     "computers_electronics": 5,
     "finance": 7,
     "food_drink": 71,

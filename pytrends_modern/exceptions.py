@@ -3,6 +3,7 @@ Exceptions for pytrends-modern
 """
 
 from typing import Optional
+
 from requests import Response
 
 

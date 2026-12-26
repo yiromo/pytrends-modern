@@ -8,6 +8,21 @@ from typing import Optional, Tuple, TypeVar
 
 import pandas as pd
 
+from pytrends_modern._export import export_to_multiple_formats
+
+__all__ = [
+    "calculate_trend_momentum",
+    "convert_dates_to_timeframe",
+    "detect_trend_spikes",
+    "export_to_multiple_formats",
+    "format_traffic_number",
+    "merge_trends_data",
+    "normalize_geo_code",
+    "parse_timeframe",
+    "strip_jsonp_prefix",
+    "validate_keywords",
+]
+
 _JSONP_PREFIX_TEXT = re.compile(r"^\)\]\}',?\s*")
 _JSONP_PREFIX_BYTES = re.compile(rb"^\)\]\}',?\s*")
 
@@ -244,53 +259,3 @@ def detect_trend_spikes(df: pd.DataFrame, keyword: str, threshold: float = 2.0) 
     spikes = df[series > threshold_value]
 
     return spikes
-
-
-def export_to_multiple_formats(
-    df: pd.DataFrame, base_path: str, formats: list = ["csv", "json", "parquet"]
-) -> dict:
-    """
-    Export DataFrame to multiple formats
-
-    Args:
-        df: DataFrame to export
-        base_path: Base path without extension (e.g., "trends")
-        formats: List of formats to export to
-
-    Returns:
-        Dictionary mapping format to file path
-
-    Example:
-        >>> df = pytrends.interest_over_time()
-        >>> paths = export_to_multiple_formats(df, "my_trends")
-        >>> print(paths)
-        {'csv': 'my_trends.csv', 'json': 'my_trends.json', ...}
-    """
-    results = {}
-
-    for fmt in formats:
-        path = f"{base_path}.{fmt}"
-
-        if fmt == "csv":
-            df.to_csv(path)
-        elif fmt == "json":
-            df.to_json(path, orient="records", date_format="iso")
-        elif fmt == "parquet":
-            try:
-                df.to_parquet(path)
-            except ImportError:
-                print(f"Warning: pyarrow not installed, skipping parquet export")
-                continue
-        elif fmt == "excel" or fmt == "xlsx":
-            try:
-                df.to_excel(path)
-            except ImportError:
-                print(f"Warning: openpyxl not installed, skipping Excel export")
-                continue
-        else:
-            print(f"Warning: Unknown format '{fmt}', skipping")
-            continue
-
-        results[fmt] = path
-
-    return results

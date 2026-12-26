@@ -60,7 +60,9 @@ def test_user_directory_and_existing_files_survive(export, tmp_path):
     assert other.read_bytes() == b"unchanged"
 
 
-@pytest.mark.parametrize("order,label", [("volume", "Search volume"), ("title", "Title"), ("recency", "Recency")])
+@pytest.mark.parametrize(
+    "order,label", [("volume", "Search volume"), ("title", "Title"), ("recency", "Recency")]
+)
 def test_export_filters(export, order, label):
     _, _, page, _ = export
     with TrendsScraper() as scraper:
