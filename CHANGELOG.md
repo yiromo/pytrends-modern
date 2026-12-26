@@ -5,7 +5,7 @@ All notable changes to pytrends-modern will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-26
 
 ### Upgrade notes
 
@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Large modules were split, and the sync and async clients now share one browser and sign-in implementation. Public imports are unchanged.
 - CI fails on ruff, black and mypy errors.
+- Browser examples close the browser and no longer claim that browser mode has no rate limits.
 
 ## [0.3.1] - 2026-12-20
 

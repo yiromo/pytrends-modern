@@ -2,8 +2,8 @@
 """
 Example: Using pytrends-modern with Camoufox browser mode
 
-This example shows how to bypass Google's rate limits by using
-your Google account with Camoufox's advanced fingerprinting.
+This example uses a saved Google session in a Camoufox browser.
+Google can still answer with HTTP 429 after many requests.
 """
 
 # Step 1: First-time setup (only need to do this once)
@@ -78,14 +78,15 @@ if keyword in queries and queries[keyword].get('top') is not None:
 else:
     print("No related queries available")
 
+pytrends.close()
+
 print("\n" + "=" * 70)
 print("✅ Example complete!")
 print("=" * 70)
 print("\n💡 Tips:")
 print("   - Your Google login is saved in ~/.config/camoufox-pytrends-profile")
 print("   - You only need to log in once")
-print("   - Browser mode has NO rate limits!")
-print("   - Camoufox's fingerprinting bypasses bot detection")
+print("   - Google can still limit requests, so keep delays between them")
 print("\n⚠️  Limitations:")
 print("   - Only 1 keyword (no comparisons)")
 print("   - 1 location and 1 timeframe per request")

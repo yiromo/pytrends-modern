@@ -30,8 +30,7 @@ print(df1.head())
 print(f"Date range: {df1.index.min()} to {df1.index.max()}")
 
 # Close first browser before opening second
-pytrends1._close_browser()
-del pytrends1
+pytrends1.close()
 
 # Test 2: Past 12 months
 print("\n📊 Test 2: Past 12 months")
@@ -49,6 +48,8 @@ df2 = pytrends2.interest_over_time()
 print(f"✓ Got {len(df2)} data points")
 print(df2.head())
 print(f"Date range: {df2.index.min()} to {df2.index.max()}")
+
+pytrends2.close()
 
 print("\n✅ Both timeframes working!")
 print(f"\nPast month: {len(df1)} points")
