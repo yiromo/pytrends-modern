@@ -25,7 +25,8 @@ def run(monkeypatch, capsys):
     timeline = pd.DataFrame({"Python": [7], "isPartial": [False]}, index=dates)
     regions = pd.DataFrame({"Python": [80]}, index=pd.Index(["Kazakhstan"], name="geoName"))
     monkeypatch.setattr(TrendReq, "_get_google_cookie", lambda self: {})
-    monkeypatch.setattr(TrendReq, "build_payload", lambda self, **kwargs: None)
+    payloads = []
+    monkeypatch.setattr(TrendReq, "build_payload", lambda self, **kwargs: payloads.append(kwargs))
     monkeypatch.setattr(TrendReq, "interest_over_time", lambda self: timeline)
     monkeypatch.setattr(TrendReq, "interest_by_region", lambda self, resolution: regions)
     monkeypatch.setattr(TrendReq, "suggestions", lambda self, k: [{"title": "[/x]", "type": "T"}])
@@ -36,6 +37,7 @@ def run(monkeypatch, capsys):
         cli.main(list(args), standalone_mode=False)
         return capsys.readouterr().out
 
+    invoke.payloads = payloads
     return invoke
 
 
@@ -68,6 +70,15 @@ def test_tables_and_files(run, tmp_path):
     run("trending", "-o", str(path))
     assert path.read_text(encoding="utf-8").splitlines() == ["Алматы"]
     assert __version__ in run("--version")
+
+
+def test_options_reach_the_client(run):
+    run("interest", "-k", "a, b", "-t", "now 7-d", "-g", "KZ", "-c", "5", "-p", "news", "-f", "csv")
+    run("region", "-k", "Python", "-g", "US")
+    assert run.payloads == [
+        {"kw_list": ["a", "b"], "timeframe": "now 7-d", "geo": "KZ", "cat": 5, "gprop": "news"},
+        {"kw_list": ["Python"], "geo": "US"},
+    ]
 
 
 def test_errors_exit_with_code_1(run, monkeypatch):

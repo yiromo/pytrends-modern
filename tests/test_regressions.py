@@ -92,9 +92,12 @@ def test_browser_mode_never_bypasses_browser_proxy(monkeypatch):
     response.text.return_value = ")]}'\n" + '{"default":{"topics":[{"title":"Python"}]}}'
     direct = MagicMock(return_value=http_response())
     monkeypatch.setattr("requests.Session.get", direct)
-    topics = client.suggestions("python")
+    assert client.suggestions("python") == [{"title": "Python"}]
+    response.text.return_value = "<rss><channel><item><title>x</title></item></channel></rss>"
+    assert client.today_searches("KZ").tolist() == ["x"]
     direct.assert_not_called()
-    assert topics == [{"title": "Python"}]
+    urls = [call.args[0] for call in client.browser_context.request.get.call_args_list]
+    assert ["autocomplete/python?hl=en-US" in urls[0], "geo=KZ" in urls[1]] == [True, True]
 
 
 @pytest.mark.parametrize("geo", ["UA", "TW", "PK"])
@@ -176,7 +179,7 @@ def test_email_from_environment_reaches_sign_in(monkeypatch):
     monkeypatch.setenv("GOOGLE_ACC_EMAIL", "user@example.com")
     with patch("time.sleep"):
         open_client(module, monkeypatch, google_sign_in=True, google_password="secret")
-    assert page.filled == {"email": "user@example.com", "password": "secret"}
+    assert page.filled == {"identifier": "user@example.com", "password": "secret"}
 
 
 def test_client_closes_browser(monkeypatch):
