@@ -72,10 +72,12 @@ For a temporary browser without a saved login, set `persistent_context=False`.
 from pytrends_modern import TrendReq, BrowserConfig
 
 config = BrowserConfig(headless=True, persistent_context=False)
-pytrends = TrendReq(browser_config=config)
-pytrends.kw_list = ['Python']
-df = pytrends.interest_over_time()
+with TrendReq(browser_config=config) as pytrends:
+    pytrends.build_payload(['Python'], timeframe='today 12-m', geo='US')
+    df = pytrends.interest_over_time()
 ```
+
+The `with` block closes the browser. Without it, call `pytrends.close()` when you are done.
 
 With the default `persistent_context=True`, browser mode raises `BrowserError` until a profile exists, unless `google_sign_in=True` is set. To reuse a Google session, set up a persistent profile once as shown below.
 
@@ -93,7 +95,9 @@ pytrends.kw_list = ['Python']
 df = pytrends.interest_over_time()
 ```
 
-**Limitations:** 1 keyword per request, worldwide geo only, `today 1-m` or `today 12-m` timeframes.
+**Limitations:** 1 keyword, 1 location and 1 timeframe per request. Without `build_payload()`, or when it gets no `timeframe`, the client uses `BrowserConfig.timeframe`.
+
+In browser mode, suggestions, categories and the RSS methods also go through the browser session, including its proxy.
 
 > **Note:** Keyword searches use the classic Explore page (`&legacy`). Google may return empty topic lists even when related queries are available.
 
@@ -127,7 +131,7 @@ queries = pytrends.trending_analysis_queries(
 
 **Parameters:** `timeframe` (e.g. `'now 7-d'`, `'today 1-m'`), `geo` (e.g. `'RU'`, `'KZ'`, empty=worldwide), `hl` (e.g. `'en'`, `'ru'`), `gprop` (e.g. `''`, `'youtube'`, `'news'`).
 
-Captured responses are cached per keyword / per parameter set: repeated calls with the same arguments reuse the last page load, and changing the keyword or any analysis parameter triggers a fresh navigation.
+Captured responses are cached per parameter set: repeated calls with the same arguments reuse the last page load, and changing the keyword, location, timeframe or any other parameter triggers a fresh navigation.
 
 ### Auto Google Sign-In
 
@@ -179,6 +183,8 @@ pytrends-modern suggest -k "python"
 pytrends-modern trending -c united_states
 ```
 
+Data goes to stdout and status messages go to stderr, so `--format json` and `--format csv` can be piped.
+
 ## API Reference
 
 ### TrendReq
@@ -187,12 +193,12 @@ pytrends-modern trending -c united_states
 TrendReq(
     hl='en-US',              # Language
     tz=360,                  # Timezone offset in minutes
-    geo='',                  # Geographic location (e.g., 'US', 'US-CA')
+    geo='',                  # Default location for build_payload (e.g., 'US', 'US-CA')
     timeout=(10, 25),        # (connect, read) timeouts
     proxies=None,            # List[str] or Dict[str, str]
     retries=3,               # Retry attempts
     backoff_factor=0.3,      # Exponential backoff multiplier
-    rotate_user_agent=True,  # Rotate user agents
+    rotate_user_agent=True,  # Pick a random user agent for the client
     requests_args=None,      # Extra kwargs for requests (e.g. {'verify': False, 'timeout': 30})
     browser_config=None,     # BrowserConfig for Camoufox mode
 )
@@ -202,7 +208,7 @@ TrendReq(
 
 | Method | Description |
 |--------|-------------|
-| `build_payload(kw_list, cat, timeframe, geo, gprop)` | Set up query (max 5 keywords) |
+| `build_payload(kw_list, cat, timeframe, geo, gprop)` | Set up query (max 5 keywords). `geo=''` means worldwide, no `geo` uses the client default |
 | `interest_over_time()` | Historical search interest DataFrame |
 | `interest_by_region(resolution, inc_low_vol, inc_geo_code)` | Geographic distribution |
 | `related_topics()` | Related topics dict |
@@ -210,9 +216,10 @@ TrendReq(
 | `trending_searches(pn)` | Trending searches by country |
 | `today_searches(pn)` | Current RSS titles as a Series |
 | `realtime_trending_searches(pn, cat, count)` | Current RSS titles as a DataFrame |
-| `top_charts(date, hl, tz, geo)` | Top charts for a year |
+| `top_charts(date, hl, tz, geo)` | Top charts for a year. Google removed the endpoint, so it raises `ResponseError` (HTTP 404) |
 | `suggestions(keyword)` | Keyword autocomplete suggestions |
 | `categories()` | Available category list |
+| `close()` | Close the browser in browser mode, also called by `with` |
 
 The three trending methods use the current Google Trends RSS feed. It usually contains about ten items. `today_searches` returns a snapshot and can include trends that started before today. `realtime_trending_searches` accepts only `cat="all"`. The result has a single `title` column because RSS omits entity names. For a 24-hour export, use `TrendsScraper.today_searches`.
 
@@ -235,8 +242,8 @@ config = BrowserConfig(
     min_delay=2.0,            # min delay between requests (seconds)
     max_delay=5.0,            # max delay between requests
     persistent_context=True,  # keep profile between sessions
-    timeframe='today 1-m',    # 'today 1-m' or 'today 12-m'
-    youtube=False,            # search YouTube instead of Google
+    timeframe='today 1-m',    # used when build_payload() gets no timeframe
+    youtube=False,            # search YouTube when build_payload() gets no gprop
     google_sign_in=False,     # auto sign-in if session expired
     google_password=None,     # or set GOOGLE_ACC_PASSWORD env var
     google_email=None,        # or set GOOGLE_ACC_EMAIL env var (identifier-page fallback)
@@ -300,12 +307,12 @@ python -m pytrends_modern.camoufox_setup import_profile <path>  # import profile
 python -m pytrends_modern.camoufox_setup auto-signin [--email user@example.com] [--headless]  # auto sign-in with password
 ```
 
-An exported profile contains your Google session. Keep it out of Docker images and version control.
+An exported profile contains your Google session, so only your user can read the file. Keep it out of Docker images and version control.
 
 ## Proxy Support
 
 ```python
-# List of proxies (automatic rotation)
+# List of proxies (next proxy after every request, including failed ones)
 pytrends = TrendReq(proxies=['https://proxy1:8080', 'https://proxy2:8080'])
 
 # Dict format
