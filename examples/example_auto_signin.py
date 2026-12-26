@@ -70,7 +70,6 @@ distros = ["windows", "linux", "macos"]
 #     google_password="YOUR_PASSWORD_HERE",
 #     humanize=True,
 #     os=distros[random.randint(0, 2)],
-#     rotate_fingerprint=True,
 # )
 #
 # pytrends = TrendReq(browser_config=config)

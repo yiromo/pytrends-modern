@@ -64,8 +64,8 @@ Feature suggestions are welcome! Please open an issue with:
 
 7. **Run linting**
    ```bash
-   black pytrends_modern/
-   ruff check pytrends_modern/
+   black pytrends_modern/ tests/
+   ruff check pytrends_modern/ tests/
    mypy pytrends_modern/ --ignore-missing-imports
    ```
 
@@ -194,13 +194,14 @@ def validate_input(value: str) -> str:
 ```
 pytrends-modern/
 ├── pytrends_modern/          # Main package
-│   ├── __init__.py         # Package exports
-│   ├── request.py          # Core API client
+│   ├── request.py          # Sync client
+│   ├── request_async.py    # Async client
+│   ├── _browser*.py        # Browser flows shared by both clients
+│   ├── _http.py            # HTTP transport
 │   ├── rss.py              # RSS feed support
-│   ├── cli.py              # Command-line interface
-│   ├── config.py           # Configuration constants
-│   ├── exceptions.py       # Custom exceptions
-│   └── utils.py            # Utility functions
+│   ├── scraper.py          # Trending Now CSV export
+│   ├── camoufox_setup.py   # Profile setup and its command line
+│   └── cli.py              # Command-line interface
 ├── examples/               # Usage examples
 ├── tests/                  # Test suite
 ├── README.md              # User documentation

@@ -5,6 +5,39 @@ All notable changes to pytrends-modern will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Upgrade notes
+
+- `build_payload()` without `geo` now uses the location passed to `TrendReq()`. Before, it kept the location of the previous call. Pass `geo=""` for worldwide.
+- Browser mode now applies `timeframe`, `geo`, `gprop` and `cat` from `build_payload()`. Before, it ignored them and returned worldwide data for `BrowserConfig.timeframe`.
+- JSON exports contain the index, for example `date`, as a field.
+- CLI status messages moved from stdout to stderr. Library warnings use `logging` and no longer print to stdout.
+- The unused modules `browser_config` and `proxy_extension` were removed. `BrowserConfig(rotate_fingerprint=False)` never had an effect and now emits a `DeprecationWarning`.
+
+### Added
+
+- `TrendReq.close()` and `with TrendReq(...)` close the browser.
+
+### Fixed
+
+- After a failed `build_payload()`, data methods raise `ResponseError`. Before, they returned the previous keyword's data under the new name.
+- Sync browser mode sends suggestions, categories and RSS requests through the browser session. Before, they bypassed the browser proxy.
+- Exported profile archives are readable only by the current user. Imports reject entries outside the profile and skip links.
+- Proxies rotate after failed requests as well, including HTTP 429.
+- `python -m pytrends_modern.camoufox_setup` starts the interactive setup as documented.
+- `GOOGLE_ACC_EMAIL` works in `TrendReq` and `AsyncTrendReq`.
+- CLI CSV output is no longer wrapped, and square brackets in results are printed literally.
+- `TrendsRSS` accepts every two-letter country code that Google serves.
+- Query tables keep their columns when a query contains the word "topic".
+- The cookie request and later requests share one user agent. `requests_args` and `proxies` passed by the caller are not modified.
+- `CATEGORIES["business_industrial"]` is 12.
+
+### Changed
+
+- Large modules were split, and the sync and async clients now share one browser and sign-in implementation. Public imports are unchanged.
+- CI fails on ruff, black and mypy errors.
+
 ## [0.3.1] - 2026-12-20
 
 ### Fixed
