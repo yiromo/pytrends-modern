@@ -107,6 +107,23 @@ def test_new_keyword_gets_its_own_data(is_async):
 
 
 @pytest.mark.parametrize("is_async", [False, True])
+def test_missing_data_is_not_replaced_by_previous_keyword(is_async):
+    def responses(url):
+        row = {"time": "1640995200", "value": [50]}
+        data = {WIDGETS + "multiline": {"default": {"timelineData": [row]}}}
+        return data if query(url)["q"] == "Python" else {}
+
+    def action(client):
+        client.kw_list = ["Python"]
+        yield client.interest_over_time()
+        client.kw_list = ["Rust"]
+        yield client.interest_over_time()
+
+    with pytest.raises(ResponseError):
+        run_client(is_async, action, responses)
+
+
+@pytest.mark.parametrize("is_async", [False, True])
 def test_only_one_keyword(is_async):
     def action(client):
         client.kw_list = ["a", "b"]
