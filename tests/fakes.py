@@ -22,14 +22,20 @@ def query(url):
     return {name: values[0] for name, values in parse_qs(urlsplit(url).query).items()}
 
 
-def sync_browser(responses=None):
-    page, visited = MagicMock(), []
+def bodies(responses, url):
+    if callable(responses):
+        responses = responses(url)
+    for source, data in (RESPONSES if responses is None else responses).items():
+        yield source, b")]}'\n" + json.dumps(data).encode()
+
+
+def sync_browser(responses=None, visited=None):
+    page, visited = MagicMock(), [] if visited is None else visited
 
     def goto(url, **kwargs):
         visited.append(url)
         handler = page.on.call_args.args[1]
-        for source, data in (RESPONSES if responses is None else responses).items():
-            body = b")]}'\n" + json.dumps(data).encode()
+        for source, body in bodies(responses, url):
             handler(MagicMock(url=source, body=lambda body=body: body))
 
     page.goto.side_effect = goto
@@ -39,14 +45,13 @@ def sync_browser(responses=None):
     return module, page, visited
 
 
-def async_browser(responses=None):
-    page, visited = MagicMock(), []
+def async_browser(responses=None, visited=None):
+    page, visited = MagicMock(), [] if visited is None else visited
 
     async def goto(url, **kwargs):
         visited.append(url)
         handler = page.on.call_args.args[1]
-        for source, data in (RESPONSES if responses is None else responses).items():
-            body = b")]}'\n" + json.dumps(data).encode()
+        for source, body in bodies(responses, url):
             await handler(MagicMock(url=source, body=AsyncMock(return_value=body)))
 
     page.goto = goto
@@ -59,22 +64,46 @@ def async_browser(responses=None):
 
 
 class LoginPage:
-    """Google sign-in without a remembered account: the identifier page appears"""
+    """Google sign-in as a state machine: only the elements of the current step exist"""
 
-    def __init__(self, is_async=False, accepts_password=True):
+    def __init__(self, is_async=False, remembered=False, accepts_password=True):
         self.is_async = is_async
+        self.remembered = remembered
         self.accepts_password = accepts_password
         self.signed_in = False
+        self.step = "trends"
         self.filled = {}
+        self.visited = []
+        self.handler = None
 
-    def result(self, value=None):
+    def result(self, value=None, error=None):
         if not self.is_async:
+            if error:
+                raise error
             return value
 
         async def call():
+            if error:
+                raise error
             return value
 
         return call()
+
+    def visible(self, selector):
+        return {
+            "trends": not self.signed_in and 'aria-label="Sign in"' in selector,
+            "chooser": selector.endswith("/ul/li[1]"),
+            "identifier": "#identifierId" in selector or '"Next"' in selector,
+            "password": 'type="password"' in selector or '"Next"' in selector,
+        }[self.step]
+
+    def click(self, selector):
+        if self.step == "trends":
+            self.step = "chooser" if self.remembered else "identifier"
+        elif self.step == "chooser" or (self.step == "identifier" and "identifier" in self.filled):
+            self.step = "password"
+        elif self.step == "password" and "password" in self.filled:
+            self.step, self.signed_in = "trends", self.accepts_password
 
     def locator(self, selector):
         return LoginLocator(self, selector)
@@ -82,11 +111,23 @@ class LoginPage:
     def wait_for_timeout(self, ms):
         return self.result()
 
-    def goto(self, url, **kwargs):
-        return self.result()
-
     def on(self, event, handler):
-        pass
+        self.handler = handler
+
+    def goto(self, url, **kwargs):
+        self.visited.append(url)
+        self.step = "trends"
+        replies = list(bodies(None, url)) if self.signed_in else []
+        if not self.is_async:
+            for source, body in replies:
+                self.handler(MagicMock(url=source, body=lambda body=body: body))
+            return None
+
+        async def load():
+            for source, body in replies:
+                await self.handler(MagicMock(url=source, body=AsyncMock(return_value=body)))
+
+        return load()
 
 
 class LoginLocator:
@@ -95,31 +136,26 @@ class LoginLocator:
         self.selector = selector
         self.first = self
 
-    @property
-    def exists(self):
-        if "Sign in" in self.selector:
-            return not self.page.signed_in
-        return any(part in self.selector for part in ("#identifierId", "password", '"Next"'))
+    def act(self, action):
+        if not self.page.visible(self.selector):
+            return self.page.result(error=TimeoutError(self.selector))
+        action()
+        return self.page.result()
 
     def count(self):
-        return self.page.result(int(self.exists))
+        return self.page.result(int(self.page.visible(self.selector)))
 
     def is_visible(self):
-        return self.page.result(self.exists)
+        return self.page.result(self.page.visible(self.selector))
 
     def text_content(self):
         return self.page.result("")
 
     def wait_for(self, **kwargs):
-        if not self.exists:
-            raise TimeoutError(self.selector)
-        return self.page.result()
+        return self.act(lambda: None)
 
     def fill(self, text):
-        self.page.filled["password" if "password" in self.selector else "email"] = text
-        return self.page.result()
+        return self.act(lambda: self.page.filled.update({self.page.step: text}))
 
     def click(self):
-        if '"Next"' in self.selector and "password" in self.page.filled:
-            self.page.signed_in = self.page.accepts_password
-        return self.page.result()
+        return self.act(lambda: self.page.click(self.selector))

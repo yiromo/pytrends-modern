@@ -3,7 +3,13 @@ import json
 import pandas as pd
 import pytest
 
-from pytrends_modern import ResponseError, TrendReq
+from pytrends_modern import (
+    DownloadError,
+    InvalidParameterError,
+    ResponseError,
+    TrendReq,
+    TrendsRSS,
+)
 from pytrends_modern._parsers import parse_regions, parse_related, parse_timeline
 from pytrends_modern._rss_feed import format_trends, parse_feed
 from pytrends_modern.config import (
@@ -25,6 +31,8 @@ def related_widget(kind, keyword):
 def client(monkeypatch):
     explore = {
         "widgets": [
+            {"id": "geos_note"},
+            {"id": "TITLE_0", "text": "Python"},
             {"id": "TIMESERIES", "token": "time", "request": {}},
             {"id": "GEO_MAP", "token": "geo", "request": {}},
             {"id": "GEO_MAP", "token": "second", "request": {}},
@@ -119,7 +127,11 @@ def test_data_methods_need_payload(client, name):
 def test_unexpected_structure_is_a_response_error(parse, data):
     with pytest.raises(ResponseError, match="Failed to parse"):
         parse(data)
-    assert len(parse({}) if parse is parse_related else [None] * 2) == 2
+
+
+def test_empty_responses():
+    assert parse_timeline({}, ["a"]).empty and parse_regions({}, ["a"]).empty
+    assert parse_related({}) == {"top": None, "rising": None}
 
 
 def test_rss_feed_formats():
@@ -135,3 +147,13 @@ def test_rss_feed_formats():
     assert format_trends(trends, "dataframe")["article_count"].tolist() == [1]
     assert format_trends(trends, "csv").startswith("title,")
     assert json.loads(format_trends(trends, "json"))[0]["title"] == "Python"
+
+
+def test_rss_errors():
+    with pytest.raises(InvalidParameterError, match="Invalid output format"):
+        format_trends([], "xml")
+    with pytest.raises(DownloadError):
+        parse_feed("<html>")
+    rss = TrendsRSS()
+    assert rss.get_trends_for_multiple_geos(["INVALID"]) == {"INVALID": []}
+    assert rss.get_trends_for_multiple_geos(["INVALID"], "dataframe") == {"INVALID": None}

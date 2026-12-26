@@ -3,7 +3,7 @@ import os
 import stat
 import sys
 import tarfile
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -52,8 +52,11 @@ def test_exported_session_is_private(profile, tmp_path):
     assert sorted(os.listdir(tmp_path)) == ["profile.tar.gz", "source"]
 
 
+@pytest.mark.parametrize("has_filter", [True, False])
 @pytest.mark.parametrize("name", ["../../escaped", "/escaped", "profile/../../escaped"])
-def test_import_rejects_paths_outside_profile(profile, tmp_path, name):
+def test_import_rejects_paths_outside_profile(profile, tmp_path, monkeypatch, name, has_filter):
+    if not has_filter:
+        monkeypatch.delattr(tarfile, "data_filter", raising=False)
     archive = make_archive(tmp_path / "evil.tar.gz", ["profile/cookies.sqlite", name])
     assert not camoufox_setup.import_profile(archive, str(profile))
     assert (profile / "cookies.sqlite").read_text() == "session"
@@ -73,6 +76,31 @@ def test_import_without_profile_keeps_existing(profile, tmp_path):
     assert not camoufox_setup.import_profile(archive, str(profile))
     assert not camoufox_setup.import_profile(str(tmp_path / "missing.tar.gz"), str(profile))
     assert (profile / "cookies.sqlite").exists()
+
+
+def test_archive_without_root_folder(tmp_path):
+    archive = make_archive(tmp_path / "flat.tar.gz", ["cookies.sqlite", "prefs.js"])
+    target = tmp_path / "target" / "profile"
+    assert camoufox_setup.import_profile(archive, str(target))
+    assert sorted(os.listdir(target)) == ["cookies.sqlite", "prefs.js"]
+
+
+def test_failed_export_leaves_nothing_behind(profile, tmp_path, monkeypatch):
+    archive = tmp_path / "profile.tar.gz"
+    archive.write_text("previous")
+    monkeypatch.setattr(tarfile.TarFile, "add", MagicMock(side_effect=OSError("disk full")))
+    assert camoufox_setup.export_profile(str(profile), str(archive)) is False
+    assert archive.read_text() == "previous"
+    assert sorted(os.listdir(tmp_path)) == ["profile.tar.gz", "source"]
+
+
+def test_missing_profile(tmp_path):
+    missing = str(tmp_path / "missing")
+    assert camoufox_setup.is_profile_configured(missing) is False
+    assert camoufox_setup.is_profile_configured(str(tmp_path)) is False
+    assert camoufox_setup.export_profile(missing, str(tmp_path / "a.tar.gz")) is False
+    assert camoufox_setup.clean_profile(missing) == 0
+    assert os.listdir(tmp_path) == []
 
 
 def test_clean_keeps_session(profile):
