@@ -2,9 +2,10 @@
 Unit tests for pytrends-modern
 """
 
-import pytest
-import pandas as pd
 from datetime import date
+
+import pandas as pd
+import pytest
 
 from pytrends_modern import TrendReq, TrendsRSS
 from pytrends_modern.exceptions import (
@@ -14,8 +15,8 @@ from pytrends_modern.exceptions import (
 )
 from pytrends_modern.utils import (
     convert_dates_to_timeframe,
-    validate_keywords,
     normalize_geo_code,
+    validate_keywords,
 )
 
 
