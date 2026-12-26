@@ -100,6 +100,7 @@ pytrends = TrendReq(browser_config=config)
 pytrends.kw_list = ['Python']
 df = pytrends.interest_over_time()
 print(df.head())
+pytrends.close()
 """)
 
 # ---------------------------------------------------------------------------
@@ -123,4 +124,5 @@ pytrends = TrendReq(browser_config=config)
 pytrends.kw_list = ['Python']
 df = pytrends.interest_over_time()
 print(df.head())
+pytrends.close()
 """)

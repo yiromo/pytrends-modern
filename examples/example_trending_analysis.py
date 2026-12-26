@@ -109,6 +109,8 @@ print("\nQueries only (top 5):")
 if queries_only["top"] is not None:
     print(queries_only["top"][["query", "value"]].head(5))
 
+pytrends.close()
+
 print("\n" + "=" * 70)
 print("Done!")
 print("=" * 70)

@@ -12,8 +12,8 @@ pytest
 pytest --no-cov
 pytest tests/test_basic.py::TestTrendReq::test_initialization
 pytest --integration
-black --check pytrends_modern/
-ruff check pytrends_modern/
+black --check pytrends_modern/ tests/
+ruff check pytrends_modern/ tests/
 mypy pytrends_modern/ --ignore-missing-imports
 ```
 
@@ -23,6 +23,7 @@ Keep browser imports lazy so the base package and `TrendsScraper` can be importe
 Keep `test_space/` independent. Its comparison package pulls another browser driver into the library lockfile if included in the uv workspace.
 Use Google-style docstrings with `Args:`, `Returns:`, `Raises:` and a `>>>` example on public methods. Use type hints throughout.
 Add new endpoints to `pytrends_modern/config.py`.
+Move code to a new module when a Python file grows past 300 lines.
 
 ## Read when relevant
 

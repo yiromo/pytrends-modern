@@ -93,6 +93,7 @@ config = BrowserConfig(headless=False)
 pytrends = TrendReq(browser_config=config)
 pytrends.kw_list = ['Python']
 df = pytrends.interest_over_time()
+pytrends.close()
 ```
 
 **Limitations:** 1 keyword, 1 location and 1 timeframe per request. Without `build_payload()`, or when it gets no `timeframe`, the client uses `BrowserConfig.timeframe`.
@@ -210,7 +211,7 @@ TrendReq(
 |--------|-------------|
 | `build_payload(kw_list, cat, timeframe, geo, gprop)` | Set up query (max 5 keywords). `geo=''` means worldwide, no `geo` uses the client default |
 | `interest_over_time()` | Historical search interest DataFrame |
-| `interest_by_region(resolution, inc_low_vol, inc_geo_code)` | Geographic distribution |
+| `interest_by_region(resolution, inc_low_vol, inc_geo_code)` | Geographic distribution for a single location |
 | `related_topics()` | Related topics dict |
 | `related_queries()` | Related queries dict |
 | `trending_searches(pn)` | Trending searches by country |
@@ -323,6 +324,8 @@ config = BrowserConfig(proxy_server='http://proxy.com:8080', proxy_username='use
 ```
 
 ## Anti-Rate-Limiting (Browser Mode)
+
+Longer delays and a signed-in session make rate limits less likely. Google can still answer with HTTP 429, and then data methods raise `ResponseError` or `TooManyRequestsError`. Wait or change the proxy before you retry.
 
 ```python
 import random

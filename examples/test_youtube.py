@@ -23,3 +23,5 @@ df = pytrends.interest_over_time()
 print(f"\n✅ YouTube interest_over_time: {len(df)} rows")
 print(df.head())
 print(f"Date range: {df.index.min().date()} → {df.index.max().date()}")
+
+pytrends.close()

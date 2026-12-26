@@ -1,6 +1,11 @@
 ---
 paths:
   - "pytrends_modern/request*.py"
+  - "pytrends_modern/_browser*.py"
+  - "pytrends_modern/_flow.py"
+  - "pytrends_modern/_http.py"
+  - "pytrends_modern/_signin.py"
+  - "pytrends_modern/_svg.py"
   - "pytrends_modern/utils.py"
   - "pytrends_modern/browser_config*.py"
   - "pytrends_modern/camoufox_setup.py"
@@ -10,21 +15,20 @@ paths:
 
 ## JSONP and browser cache
 
-Responses start with `)]}'` in several variants (`)]}',\n`, `)]}',`, `)]}'\n`, `)]}'`). Both backends strip it with the single `utils.strip_jsonp_prefix()` helper (regex `^\)\]\}',?\s*`, str or bytes): the HTTP path in `_get_data()`, the browser path in `_handle_network_response` of `request.py` *and* `request_async.py`. A body the helper cannot turn into JSON fails **silently** in the browser handler (it swallows exceptions) and shows up as an empty cache — this was the 0.2.10 bug. Add new variants to the helper, not inline.
+Responses start with `)]}'` in several variants (`)]}',\n`, `)]}',`, `)]}'\n`, `)]}'`). Strip it only with `utils.strip_jsonp_prefix()`. A body the helper cannot turn into JSON fails **silently** in `_store_response` (it swallows exceptions) and shows up as an empty cache — this was the 0.2.10 bug. Add new variants to the helper, not inline.
 
-The browser cache is tagged with the navigation that filled it (`self._browser_cache_key`: `("explore", keyword)` or `("analysis", timeframe, geo, hl, gprop)`); data methods re-navigate when the tag does not match (`_browser_cache_valid`). Capture methods wait for the expected keys with `_wait_for_cached_keys()` (polling via `page.wait_for_timeout` — in sync Playwright, `time.sleep` blocks event dispatch, so response handlers never fire during a plain sleep).
+The browser cache is tagged with the navigation that filled it (`self._browser_cache_key`). The tag must contain every parameter that changes the URL, otherwise a call returns data of another query. Keep analysis and keyword captures under separate tags.
+
+Wait with `page.wait_for_timeout`: in sync Playwright, `time.sleep` blocks event dispatch, so response handlers never fire during a plain sleep.
 
 When the cache stays empty after a re-navigation, `interest_over_time()` can fall back to the rendered SVG. The resulting 0–100 values are approximate.
-The analysis capture uses its own timeframe, geo, language and property. Keep its cache separate from keyword captures.
 
 ## Sync and async behavior
 
-`request_async.py` re-implements the whole browser flow with `camoufox.async_api`, but reuses the sync parsers by calling the unbound methods with its own instance: `TrendReq._parse_multiline_response(self, data)`. That works only because both classes expose the same attribute names (`kw_list`, `browser_responses_cache`, `browser_config`, `browser_page`). **Any browser-mode change in `request.py` must be mirrored in `request_async.py`**, and any parser change must not start relying on HTTP-only attributes. Async suggestions and RSS use the active browser context’s request client.
+Browser and sign-in logic is written once as a flow: a generator that yields the result of every Playwright call. `TrendReq` runs flows with `run_sync`, `AsyncTrendReq` with `run_async`. Inside a flow, `yield` each Playwright method call and use `yield from` for another flow. A missing `yield` works in sync mode and breaks only async, so test both (`tests/test_browser.py` is parametrized for that).
 
-`camoufox_setup.py` duplicates the same way: sync helpers (`_find_sign_in_button`, `_fill_password`, …) and `_a`-prefixed async twins (`_afind_sign_in_button`, …) driving `auto_google_sign_in()` / `auto_google_sign_in_async()`.
+In browser mode every request must go through the browser context (`_fetch_text`), otherwise it bypasses the browser proxy.
 
 ## Browser configuration
 
-`browser_config_camoufox.py` holds the real, exported `BrowserConfig` (Camoufox/Firefox). `browser_config.py` is a stale DrissionPage/Chromium config that nothing imports — edit the `_camoufox` one.
-
-`BrowserConfig` fields are read via `getattr(..., default)` in most call sites, so adding a field rarely breaks callers — but it must be threaded through both `TrendReq._init_camoufox` and `AsyncTrendReq._init_camoufox` to take effect.
+A new `BrowserConfig` field takes effect only after it is added to `BrowserSession._launch_options`.
